@@ -61,30 +61,10 @@ class Disagreement(NamedTuple):
     z: float  # positive when the validator is the more generous
 
 
-def round_payments(
-    verdicts: Iterable[RoundVerdict], *, speed_half_life_ms: float, speed_floor: float
-) -> dict[tuple[int, str], float]:
-    """What local scoring would have paid each miner for this round: a miss
-    is 0, a pass is 1 scaled by how far behind the round's fastest pass it
-    came. A pass with no usable latency gets the floor."""
-    items = list(verdicts)
-    fastest = min(
-        (item.response_latency_ms for item in items if item.passed and item.response_latency_ms), default=None
-    )
-    floor = min(1.0, max(0.0, float(speed_floor)))
-    half_life = float(speed_half_life_ms)
-    payments: dict[tuple[int, str], float] = {}
-    for item in items:
-        if not item.passed:
-            payments[(item.uid, item.hotkey)] = 0.0
-        elif fastest is None or not math.isfinite(half_life) or half_life <= 0:
-            payments[(item.uid, item.hotkey)] = 1.0
-        elif not item.response_latency_ms:
-            payments[(item.uid, item.hotkey)] = floor
-        else:
-            delay = max(0, item.response_latency_ms - fastest)
-            payments[(item.uid, item.hotkey)] = floor + (1.0 - floor) * (2.0 ** (-delay / half_life))
-    return payments
+def round_payments(verdicts: Iterable[RoundVerdict]) -> dict[tuple[int, str], float]:
+    """What local scoring would have paid each miner for this round: a pass
+    pays 1 and a miss 0, whatever the latency."""
+    return {(item.uid, item.hotkey): float(item.passed) for item in verdicts}
 
 
 def parse_recorded_at(value: str) -> float:
@@ -102,14 +82,10 @@ class LedgerPool:
         own_hotkey: str,
         cap_per_validator: int,
         window_s: int,
-        speed_half_life_ms: float,
-        speed_floor: float,
     ) -> None:
         self.own_hotkey = own_hotkey
         self.cap = int(cap_per_validator)
         self.window_s = int(window_s)
-        self.speed_half_life_ms = float(speed_half_life_ms)
-        self.speed_floor = float(speed_floor)
         self.cursor: str | None = None
         # validator hotkey -> (uid, miner hotkey) -> newest entries, oldest first
         self.entries: dict[str, dict[tuple[int, str], deque[Entry]]] = {}
@@ -152,9 +128,7 @@ class LedgerPool:
             if recorded <= now - self.window_s:
                 continue  # verified and remembered, but already outside the window: nothing to score
             per_miner = self.entries.setdefault(validator, {})
-            for registration, payment in round_payments(
-                item.verdicts, speed_half_life_ms=self.speed_half_life_ms, speed_floor=self.speed_floor
-            ).items():
+            for registration, payment in round_payments(item.verdicts).items():
                 if registration not in current:
                     continue
                 bucket = per_miner.setdefault(registration, deque(maxlen=self.cap))

@@ -32,10 +32,6 @@ class ValidatorPolicy:
     challenges_per_round: int = 1
     verification_runs: int = 1
     dispatch_fraction: float = 0.5
-    # A floor of 1 switches the speed factor off: every pass pays 1 whatever
-    # its latency. Lower it to pay slower passes less again.
-    payment_speed_half_life_ms: float = 180_000.0
-    payment_speed_floor: float = 1.0
     owner_burn_share: float = 0.0
     score_window_max_samples: int = 100
     # A miner's score ramps linearly to full over its first 30 observations.
@@ -108,12 +104,8 @@ class ValidatorPolicy:
     def __post_init__(self) -> None:
         if not 0.0 < self.dispatch_fraction <= 1.0:
             raise ValueError("dispatch_fraction must be in (0, 1]")
-        if not 0.0 <= self.payment_speed_floor <= 1.0:
-            raise ValueError("payment_speed_floor must be in [0, 1]")
         if self.owner_burn_share != 0.0:
             raise ValueError("owner_burn_share must be zero")
-        if self.payment_speed_half_life_ms <= 0.0:
-            raise ValueError("payment_speed_half_life_ms must be positive")
         if not 1 <= self.score_window_min_samples <= self.score_window_max_samples:
             raise ValueError("score sample bounds are invalid")
         if isinstance(self.rank_decay, bool) or not 0.0 < self.rank_decay <= 1.0:
@@ -186,8 +178,6 @@ class ValidatorPolicy:
             f"round_blocks={self.round_interval_blocks} "
             f"weight_blocks={self.weights_interval_blocks} "
             f"blocked_coldkeys={len(self.blocked_coldkeys)} "
-            f"speed_floor={self.payment_speed_floor:g} "
-            f"speed_half_life_ms={self.payment_speed_half_life_ms:g} "
             f"owner_burn={self.owner_burn_share:g}"
         )
 

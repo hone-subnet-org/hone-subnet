@@ -13,7 +13,6 @@ import httpx
 import pytest
 
 from rlvr import protocol
-from rlvr.policy import RELEASE_POLICY
 from rlvr.scoring.eval_engine import EvalEngine
 from rlvr.v3 import pool as pool_module
 from rlvr.v3.api import (
@@ -521,8 +520,7 @@ def test_complete_synthetic_round_has_pass_fail_malformed_and_no_response(
         engine.update({1: 1.0}, hotkeys={1: "hk-1"}, dispatched={1})
         before = repr(engine.histories)
         assert not apply_round_scores(
-            result, engine, active_hotkeys={uid: f"hk-{uid}" for uid in (1, 2, 3, 4)},
-            speed_half_life_ms=180_000, speed_floor=0.95,
+            result, engine, active_hotkeys={uid: f"hk-{uid}" for uid in (1, 2, 3, 4)}
         )
         assert repr(engine.histories) == before
         records = list(round_records(result, "validator"))
@@ -581,7 +579,7 @@ def test_complete_synthetic_round_has_pass_fail_malformed_and_no_response(
         3: by_uid[3].result.reason_code,
     }
     payments = compute_round_payments(
-        result, speed_half_life_ms=180_000, speed_floor=0.95
+        result
     )
     assert payments[1] == 1.0
     assert all(payments[uid] == 0.0 for uid in (2, 3, 4))
@@ -589,49 +587,19 @@ def test_complete_synthetic_round_has_pass_fail_malformed_and_no_response(
     assert apply_round_scores(
         result,
         engine,
-        active_hotkeys={uid: f"hk-{uid}" for uid in (1, 2, 3, 4, 5)},
-        speed_half_life_ms=180_000,
-        speed_floor=0.95,
+        active_hotkeys={uid: f"hk-{uid}" for uid in (1, 2, 3, 4, 5)}
     )
     assert engine.histories[1][-1][1] == 1.0
     assert all(engine.histories[uid][-1][1] == 0.0 for uid in (2, 3, 4))
 
 
-def test_payments_reward_relative_speed_among_passing_miners():
+def test_a_pass_pays_one_whatever_its_speed():
     def passed(uid, latency_ms):
         return MinerEvaluation(uid, f"hk-{uid}", latency_ms, EvaluationResult("passed", "", (), None))
 
-    failed = MinerEvaluation(4, "hk-4", 1, EvaluationResult("failed", "x", (), None))
-    result = RoundResult(
-        "completed", "",
-        (passed(1, 1_000), passed(2, 1_000 + 180_000), passed(3, 1_000 + 360_000), failed),
-    )
-    payments = compute_round_payments(result, speed_half_life_ms=180_000, speed_floor=0.5)
-    assert payments[1] == 1.0  # fastest passing miner, not the fastest miner
-    assert payments[2] == pytest.approx(0.75)  # one half-life behind: floor + half the rest
-    assert payments[3] == pytest.approx(0.625)  # two half-lives behind
-    assert payments[4] == 0.0
-    assert payments[1] > payments[2] > payments[3] > payments[4]
-
-    far_behind = RoundResult("completed", "", (passed(1, 1), passed(2, 10**9)))
-    slow = compute_round_payments(far_behind, speed_half_life_ms=180_000, speed_floor=0.95)
-    assert slow[2] == pytest.approx(0.95)  # the floor bounds what slowness can cost
-
-
-def test_the_release_policy_pays_every_pass_in_full_whatever_its_speed():
-    def passed(uid, latency_ms):
-        return MinerEvaluation(uid, f"hk-{uid}", latency_ms, EvaluationResult("passed", "", (), None))
-
-    release = {
-        "speed_half_life_ms": RELEASE_POLICY.payment_speed_half_life_ms,
-        "speed_floor": RELEASE_POLICY.payment_speed_floor,
-    }
     failed = MinerEvaluation(4, "hk-4", 1, EvaluationResult("failed", "x", (), None))
     result = RoundResult("completed", "", (passed(1, 1), passed(2, 180_000), passed(3, 10**9), passed(5, 0), failed))
-    payments = compute_round_payments(result, **release)
-    assert payments == {1: 1.0, 2: 1.0, 3: 1.0, 5: 1.0, 4: 0.0}  # the speed factor is off: a pass is a pass
-    unusable = RoundResult("completed", "", (passed(1, 0), passed(2, 0)))  # no usable latency at all
-    assert compute_round_payments(unusable, **release) == {1: 1.0, 2: 1.0}
+    assert compute_round_payments(result) == {1: 1.0, 2: 1.0, 3: 1.0, 5: 1.0, 4: 0.0}
 
 
 def test_scoring_ignores_stale_or_unknown_registrations():
@@ -648,9 +616,7 @@ def test_scoring_ignores_stale_or_unknown_registrations():
     assert apply_round_scores(
         result,
         engine,
-        active_hotkeys={1: "current-1", 2: "current-2"},
-        speed_half_life_ms=180_000,
-        speed_floor=0.95,
+        active_hotkeys={1: "current-1", 2: "current-2"}
     )
     assert engine.hotkeys[1] == "current-1"
     assert not engine.histories
@@ -882,8 +848,8 @@ def test_identical_submissions_are_graded_once_and_every_sender_is_credited(tmp_
     assert sorted(item.uid for item in feedback_requests[0].verdicts) == [1, 2, 3, 4]
     assert {item.uid: item.passed for item in feedback_requests[0].verdicts} == {1: True, 2: True, 3: False, 4: True}
     assert {item.uid: item.response_latency_ms for item in feedback_requests[0].verdicts} == {1: 100, 2: 200, 3: 300, 4: 400}
-    payments = compute_round_payments(result, speed_half_life_ms=180_000, speed_floor=0.95)
-    assert payments[3] == 0.0 and payments[1] == 1.0 and 0.95 < payments[4] < payments[2] < 1.0  # slower copies pay the speed factor
+    payments = compute_round_payments(result)
+    assert payments == {1: 1.0, 2: 1.0, 3: 0.0, 4: 1.0}  # every passing copy pays the same
     assert len(list(round_records(result, "validator"))) == 1 + 4  # the round, then one record per miner
     # the signed round went to the ledger route: numbered 1, every pool miner once, by uid,
     # the dedup copies each with their own latency, and it verifies by the validator's address
@@ -897,7 +863,7 @@ def test_identical_submissions_are_graded_once_and_every_sender_is_credited(tmp_
         validator_hotkey="validator", challenge_id=signed.challenge_id, task_id=signed.task_id, round_seq=1,
         verdicts=signed.verdicts, recorded_at="2026-10-05T12:00:00Z", signature=signed.signature,
     )
-    other = LedgerPool(own_hotkey="other", cap_per_validator=50, window_s=4 * 86_400, speed_half_life_ms=180_000, speed_floor=0.95)
+    other = LedgerPool(own_hotkey="other", cap_per_validator=50, window_s=4 * 86_400)
     assert other.ingest(
         LedgerPage(protocol_version=3, rounds=[served], next_cursor=None),
         admitted=lambda hk: hk == "validator", hotkeys=["hk-0", *(f"hk-{uid}" for uid in contents)],

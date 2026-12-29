@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
-import math
 import re
 import shutil
 import subprocess
@@ -279,29 +278,13 @@ async def _send_diagnostic_feedback(
         return False
 
 
-def compute_round_payments(
-    result: RoundResult,
-    *,
-    speed_half_life_ms: float,
-    speed_floor: float,
-) -> dict[int, float]:
+def compute_round_payments(result: RoundResult) -> dict[int, float]:
+    """A pass pays 1 and anything else 0, whatever the latency."""
     if result.status != "completed":
         return {}
-    passed = [item for item in result.evaluations if item.result.status == "passed"]
-    fastest = min((item.latency_ms for item in passed if item.latency_ms > 0), default=None)
-    floor = min(1.0, max(0.0, float(speed_floor)))
-    half_life = float(speed_half_life_ms)
-    payments: dict[int, float] = {}
-    for item in result.evaluations:
-        if item.result.status != "passed":
-            payments[item.uid] = 0.0
-            continue
-        if fastest is None or not math.isfinite(half_life) or half_life <= 0:
-            payments[item.uid] = 1.0
-            continue
-        delay = max(0, item.latency_ms - fastest)
-        payments[item.uid] = floor + (1.0 - floor) * (2.0 ** (-delay / half_life))
-    return payments
+    return {
+        item.uid: float(item.result.status == "passed") for item in result.evaluations
+    }
 
 
 def apply_round_scores(
@@ -309,8 +292,6 @@ def apply_round_scores(
     engine,
     *,
     active_hotkeys: dict[int, str],
-    speed_half_life_ms: float,
-    speed_floor: float,
 ) -> bool:
     if result.status != "completed":
         return False
@@ -320,11 +301,7 @@ def apply_round_scores(
         if active_hotkeys.get(item.uid) == item.hotkey
     )
     filtered = RoundResult("completed", result.reason, eligible)
-    payments = compute_round_payments(
-        filtered,
-        speed_half_life_ms=speed_half_life_ms,
-        speed_floor=speed_floor,
-    )
+    payments = compute_round_payments(filtered)
     dispatched = {item.uid for item in eligible}
     observed_at = engine.update(
         payments,

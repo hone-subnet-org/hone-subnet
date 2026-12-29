@@ -249,10 +249,9 @@ def test_late_abandoned_round_keeps_partial_diagnostics_without_score_credit():
 
     engine = EvalEngine(6, 1, 200, 4)
     before = copy.deepcopy(engine.histories)
-    assert compute_round_payments(result, speed_half_life_ms=1.0, speed_floor=0.5) == {}
+    assert compute_round_payments(result) == {}
     assert apply_round_scores(
-        result, engine, active_hotkeys={uid: f"hk-{uid}" for uid in (1, 2, 3)},
-        speed_half_life_ms=1.0, speed_floor=0.5,
+        result, engine, active_hotkeys={uid: f"hk-{uid}" for uid in (1, 2, 3)}
     ) is False
     assert engine.histories == before == {}
 

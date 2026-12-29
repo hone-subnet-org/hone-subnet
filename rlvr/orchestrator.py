@@ -200,11 +200,7 @@ class Orchestrator:
         active_uids: Optional[Iterable[int]] = None,
     ) -> None:
         """Apply verified outcomes to local scores and persist the audit record."""
-        payments = compute_payments(
-            cr.outcomes,
-            speed_half_life_ms=self.policy.payment_speed_half_life_ms,
-            speed_floor=self.policy.payment_speed_floor,
-        )
+        payments = compute_payments(cr.outcomes)
         dispatched = {o.uid for o in cr.outcomes}
         active = None if active_uids is None else {int(uid) for uid in active_uids}
         if active is not None and not dispatched.issubset(active):

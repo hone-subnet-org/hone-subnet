@@ -776,8 +776,6 @@ async def _run_decentralized_validator_async(settings: Settings) -> None:
             own_hotkey=str(validator.wallet.hotkey.ss58_address) if validator.wallet is not None else "",
             cap_per_validator=policy.v3_pool_cap_per_validator,
             window_s=policy.v3_pool_window_s,
-            speed_half_life_ms=policy.payment_speed_half_life_ms,
-            speed_floor=policy.payment_speed_floor,
         )
         pool_path = state_dir / "ledger_pool.json"
         if pool.load(pool_path, now=time.time()):
@@ -836,8 +834,6 @@ async def _run_decentralized_validator_async(settings: Settings) -> None:
                     result,
                     engine,
                     active_hotkeys={solver.uid: solver.hotkey for solver in live_solvers},
-                    speed_half_life_ms=policy.payment_speed_half_life_ms,
-                    speed_floor=policy.payment_speed_floor,
                 )
             elif result.status == "unavailable":
                 wait = lease_deferral_s(result.retry_after_s)
