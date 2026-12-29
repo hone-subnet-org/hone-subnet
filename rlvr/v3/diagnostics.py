@@ -43,7 +43,7 @@ def round_records(result: RoundResult, validator_hotkey: str):
         "task_id": result.task_id,
         "round_status": result.status,
         "round_reason_code": _code(result.reason_code),
-        "score_effect": "unchanged" if result.status == "abandoned" else "not_reported",
+        "score_effect": "not_reported" if result.scored else "unchanged",
     }
 
     def record(kind, **fields):

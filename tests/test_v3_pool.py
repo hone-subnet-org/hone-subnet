@@ -39,7 +39,15 @@ def verdict(uid, passed, latency=None):
     return RoundVerdict(uid=uid, hotkey=f"hk-{uid}", passed=passed, response_latency_ms=latency)
 
 
-def signed(validator, seq, verdicts, *, recorded_at="2026-10-05T12:00:00Z", challenge=None, signature=None):
+BYSTANDER = 7
+
+
+def signed(validator, seq, verdicts, *, recorded_at="2026-10-05T12:00:00Z", challenge=None, signature=None, bystander=True):
+    """A round nobody passed is not scored, so a round made only of misses
+    gets a passing bystander (uid 7, no latency, so it never sets the pace)."""
+    verdicts = list(verdicts)
+    if bystander and not any(item.passed for item in verdicts):
+        verdicts.append(verdict(BYSTANDER, True))
     ordered = sorted(verdicts, key=lambda item: item.uid)
     challenge = challenge or f"{validator}-{seq}"
     return LedgerRound(
@@ -117,6 +125,17 @@ def test_a_gap_in_a_validators_numbers_still_counts():
     p = pool()
     p.ingest(page(signed("val-a", 1, [verdict(1, True, 10)]), signed("val-a", 4, [verdict(1, False)])), admitted=EVERYONE, hotkeys=HOTKEYS, now=NOW)
     assert p.pooled_observations(1, "hk-1") == [1.0, 0.0] and p.newest_seq("val-a") == 4
+
+
+def test_a_round_nobody_passed_is_taken_but_not_scored():
+    p = pool()
+    nobody = signed("val-a", 1, [verdict(1, False), verdict(2, False)], bystander=False)
+    someone = signed("val-a", 2, [verdict(1, False), verdict(2, True, 10)], bystander=False)
+    assert p.ingest(page(nobody, someone), admitted=EVERYONE, hotkeys=HOTKEYS, now=NOW) == (2, 0)
+    assert p.seen["val-a"] == {1, 2}  # numbered, so it is never taken again
+    assert p.pooled_observations(1, "hk-1") == [0.0]  # only the round uid 2 passed
+    assert p.pooled_observations(2, "hk-2") == [1.0]
+    assert p.ingest(page(nobody), admitted=EVERYONE, hotkeys=HOTKEYS, now=NOW) == (0, 0)
 
 
 def test_old_rounds_are_remembered_but_not_counted_and_the_window_prunes():

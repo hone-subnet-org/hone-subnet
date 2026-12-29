@@ -832,13 +832,14 @@ async def _run_decentralized_validator_async(settings: Settings) -> None:
                 offer_state["order"] = None
             completed = int(result.status == "completed")
             if result.status == "completed":
-                apply_round_scores(
+                if not apply_round_scores(
                     result,
                     engine,
                     active_hotkeys={solver.uid: solver.hotkey for solver in live_solvers},
                     speed_half_life_ms=policy.payment_speed_half_life_ms,
                     speed_floor=policy.payment_speed_floor,
-                )
+                ):
+                    print("[validator] round not scored: no miner passed")
             elif result.status == "unavailable":
                 wait = lease_deferral_s(result.retry_after_s)
                 print(

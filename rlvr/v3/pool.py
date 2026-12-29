@@ -151,6 +151,9 @@ class LedgerPool:
             self._remember(validator, seq)
             if recorded <= now - self.window_s:
                 continue  # verified and remembered, but already outside the window: nothing to score
+            if not any(verdict.passed for verdict in item.verdicts):
+                taken += 1
+                continue  # no miner passed: not scored, like RoundResult.scored
             per_miner = self.entries.setdefault(validator, {})
             for registration, payment in round_payments(
                 item.verdicts, speed_half_life_ms=self.speed_half_life_ms, speed_floor=self.speed_floor
