@@ -10,7 +10,7 @@ import numpy as np
 import pytest
 
 from rlvr.config import get_settings
-from rlvr.policy import RELEASE_POLICY, ValidatorPolicy
+from rlvr.policy import ValidatorPolicy
 from rlvr.scoring.difficulty import (
     classify_band,
     pass_rate,
@@ -481,7 +481,7 @@ def test_eval_engine_negative_scores_clamped_in_weights():
 
 
 # --------------------------------------------------------------------------- #
-# compute_payments: complete-suite correctness gate + speed tiebreaker
+# compute_payments: complete-suite correctness gate
 # --------------------------------------------------------------------------- #
 from rlvr.scoring.payment import compute_payments  # noqa: E402
 
@@ -571,77 +571,15 @@ def test_payment_single_responder_and_empty_pool():
     assert pay == {7: pytest.approx(1.0)}
 
 
-def test_payment_speed_halves_for_each_relative_latency_half_life():
-    outs = [
-        _outcome(0, True, code="def f(x):\n    return x\n", latency_ms=100.0),
-        _outcome(1, True, code="def f(x):\n    return x + 0\n", latency_ms=350.0),
-        _outcome(2, True, code="def f(x):\n    return 0 + x\n", latency_ms=600.0),
-    ]
-    pay = compute_payments(
-        outs,
-        speed_half_life_ms=250.0,
-        speed_floor=0.0,
-    )
-    assert pay[0] == pytest.approx(1.0)
-    assert pay[1] == pytest.approx(0.5)
-    assert pay[2] == pytest.approx(0.25)
-
-
-def test_default_payment_speed_is_a_light_tiebreaker():
-    outs = [
-        _outcome(0, True, code="def f(x):\n    return x\n", latency_ms=100.0),
-        _outcome(1, True, code="def f(x):\n    return x + 0\n", latency_ms=180_100.0),
-    ]
-    pay = compute_payments(outs)
-    assert pay[0] == pytest.approx(1.0)
-    assert pay[1] == pytest.approx(0.975)
-
-
-def test_release_policy_pays_every_pass_in_full_whatever_its_latency():
-    release = {
-        "speed_half_life_ms": RELEASE_POLICY.payment_speed_half_life_ms,
-        "speed_floor": RELEASE_POLICY.payment_speed_floor,
-    }
+def test_a_pass_pays_one_whatever_its_latency():
     mixed = [
         _outcome(0, True, code="def f(x):\n    return x\n", latency_ms=100.0),
         _outcome(1, True, code="def f(x):\n    return x + 0\n", latency_ms=10**9),
         _outcome(2, True, code="def f(x):\n    return 0 + x\n", latency_ms=0.0),  # no usable latency
-        _outcome(3, False, code="def f(x):\n    return 1\n", latency_ms=1.0),
+        _outcome(3, True, code="def f(x):\n    return x * 1\n", latency_ms=float("nan")),
+        _outcome(4, False, code="def f(x):\n    return 1\n", latency_ms=1.0),  # fast but wrong
     ]
-    assert compute_payments(mixed, **release) == {0: 1.0, 1: 1.0, 2: 1.0, 3: 0.0}
-    unusable = [_outcome(0, True, code="def f(x):\n    return x\n", latency_ms=float("nan"))]
-    assert compute_payments(unusable, **release) == {0: 1.0}
-
-
-def test_payment_speed_is_correctness_gated_and_respects_floor():
-    outs = [
-        _outcome(0, False, latency_ms=1.0),
-        _outcome(1, True, code="def f(x):\n    return x\n", latency_ms=100.0),
-        _outcome(2, True, code="def f(x):\n    return x + 0\n", latency_ms=10_100.0),
-        _outcome(3, True, code="def f(x):\n    return 0 + x\n", latency_ms=0.0),
-    ]
-    pay = compute_payments(
-        outs,
-        speed_half_life_ms=250.0,
-        speed_floor=0.001,
-    )
-    assert pay[0] == 0.0
-    assert pay[1] == pytest.approx(1.0)
-    assert pay[2] == pytest.approx(0.001, abs=1e-12)
-    assert pay[3] == pytest.approx(0.001)
-
-
-def test_payment_speed_skips_weighting_when_no_valid_latency_exists():
-    outs = [
-        _outcome(0, True, code="def f(x):\n    return x\n", latency_ms=0.0),
-        _outcome(1, True, code="def f(x):\n    return x + 0\n", latency_ms=-1.0),
-    ]
-    pay = compute_payments(
-        outs,
-        speed_half_life_ms=250.0,
-        speed_floor=0.001,
-    )
-    assert pay == {0: pytest.approx(1.0), 1: pytest.approx(1.0)}
+    assert compute_payments(mixed) == {0: 1.0, 1: 1.0, 2: 1.0, 3: 1.0, 4: 0.0}
 
 
 # --------------------------------------------------------------------------- #

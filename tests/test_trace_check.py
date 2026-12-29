@@ -189,7 +189,7 @@ def test_service_failures_are_harmless_and_change_nothing(problem):
     before = repr(result)
     assert send(service, result) == 0
     assert repr(result) == before
-    assert compute_round_payments(result, speed_half_life_ms=180_000, speed_floor=0.95) == {1: 1.0, 2: 0.0}
+    assert compute_round_payments(result) == {1: 1.0, 2: 0.0}
 
 
 def test_non_200_replies_are_not_counted_and_a_batch_warning_is_printed(capsys):

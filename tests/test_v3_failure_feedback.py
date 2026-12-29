@@ -196,7 +196,7 @@ def test_feedback_failure_cannot_change_result_or_payments():
     )
     assert repr(result) == before
     assert compute_round_payments(
-        result, speed_half_life_ms=180_000, speed_floor=0.95
+        result
     ) == {7: 0.0, 8: 1.0}
 
 
@@ -336,7 +336,7 @@ def test_round_directory_cleanup_failure_prevents_feedback_and_score_updates(
     assert outcome.stage == Stage.CLEANUP
     assert outcome.evaluations == ()
     assert (
-        compute_round_payments(outcome, speed_half_life_ms=180_000, speed_floor=0.95)
+        compute_round_payments(outcome)
         == {}
     )
     engine = EvalEngine(6, 1, 200, 4)
@@ -345,8 +345,6 @@ def test_round_directory_cleanup_failure_prevents_feedback_and_score_updates(
     assert not round_module.apply_round_scores(
         outcome,
         engine,
-        active_hotkeys={uid: f"hk-{uid}" for uid in (1, 2, 3, 4)},
-        speed_half_life_ms=180_000,
-        speed_floor=0.95,
+        active_hotkeys={uid: f"hk-{uid}" for uid in (1, 2, 3, 4)}
     )
     assert repr(engine.histories) == before

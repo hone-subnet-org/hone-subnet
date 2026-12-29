@@ -80,7 +80,7 @@ async def test_signed_direct_notice_preserves_details_without_private_output_or_
     assert received[8].reason_code == "passed"
     assert received[8].failed_check is None
     assert repr(result) == before
-    assert compute_round_payments(result, speed_half_life_ms=180_000, speed_floor=0.95) == {7: 0, 8: 1}
+    assert compute_round_payments(result) == {7: 0, 8: 1}
 
 
 @pytest.mark.parametrize("status", ["abandoned", "unavailable"])
@@ -174,7 +174,7 @@ async def test_send_failures_do_not_retry_follow_redirects_or_change_scores(fail
     await deliver(result, handler)
     assert len(requests) == (0 if failure == "sign" else 1)
     assert repr(result) == before
-    assert compute_round_payments(result, speed_half_life_ms=1, speed_floor=1) == {7: 0}
+    assert compute_round_payments(result) == {7: 0}
 
 
 async def test_signing_waits_for_shared_send_gate_and_releases_it(monkeypatch):

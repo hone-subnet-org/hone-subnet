@@ -53,7 +53,7 @@ def page(*rounds, cursor="c1"):
 
 
 def pool(**over):
-    fields = {"own_hotkey": "me", "cap_per_validator": 3, "window_s": 4 * DAY, "speed_half_life_ms": 180_000, "speed_floor": 0.95}
+    fields = {"own_hotkey": "me", "cap_per_validator": 3, "window_s": 4 * DAY}
     return LedgerPool(**(fields | over))
 
 
@@ -62,18 +62,13 @@ EVERYONE = lambda hotkey: True
 
 
 # --------------------------------------------------------------------------- #
-# payments: the same speed factor the validator applies to its own rounds
+# payments: the same pass-or-fail rule the validator applies to its own rounds
 # --------------------------------------------------------------------------- #
 def test_round_payments_match_local_scoring_rules():
     payments = round_payments(
-        [verdict(1, True, 1_000), verdict(2, True, 181_000), verdict(3, False, 50), verdict(4, True, None), verdict(5, False, None)],
-        speed_half_life_ms=180_000, speed_floor=0.5,
+        [verdict(1, True, 1_000), verdict(2, True, 181_000), verdict(3, False, 50), verdict(4, True, None), verdict(5, False, None)]
     )
-    assert payments[(1, "hk-1")] == 1.0  # the fastest pass
-    assert payments[(2, "hk-2")] == pytest.approx(0.75)  # one half-life behind
-    assert payments[(3, "hk-3")] == 0.0 and payments[(5, "hk-5")] == 0.0  # a miss is a miss
-    assert payments[(4, "hk-4")] == 0.5  # a pass with no usable latency gets the floor
-    assert round_payments([verdict(1, True, None)], speed_half_life_ms=180_000, speed_floor=0.5) == {(1, "hk-1"): 1.0}  # nobody to be behind
+    assert payments == {(1, "hk-1"): 1.0, (2, "hk-2"): 1.0, (3, "hk-3"): 0.0, (4, "hk-4"): 1.0, (5, "hk-5"): 0.0}
 
 
 def test_round_payments_equal_the_validators_own_payments_for_the_same_round():
@@ -85,10 +80,9 @@ def test_round_payments_equal_the_validators_own_payments_for_the_same_round():
         RoundResult("completed", "", tuple(
             MinerEvaluation(uid, f"hk-{uid}", latency, EvaluationResult("passed" if ok else "failed", "" if ok else "x", (), None), 1)
             for uid, ok, latency in outcomes
-        )),
-        speed_half_life_ms=180_000, speed_floor=0.95,
+        ))
     )
-    pooled = round_payments([verdict(uid, ok, latency) for uid, ok, latency in outcomes], speed_half_life_ms=180_000, speed_floor=0.95)
+    pooled = round_payments([verdict(uid, ok, latency) for uid, ok, latency in outcomes])
     assert {uid: pooled[(uid, f"hk-{uid}")] for uid, _, _ in outcomes} == pytest.approx(local)
 
 

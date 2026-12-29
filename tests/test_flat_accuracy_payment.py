@@ -1,9 +1,8 @@
-"""Payment based on all-pass correctness and a small latency adjustment.
+"""Payment based on all-pass correctness alone.
 
-The scoring rule: a fully correct response pays its latency multiplier in
-[speed_floor, 1.0]; anything else pays zero; a miner's score is the mean of its
-latest observations. Peer pass-rates do not scale payment. The latency
-multiplier uses the configured floor and half-life.
+The scoring rule: a fully correct response pays 1 whatever its latency;
+anything else pays zero; a miner's score is the mean of its latest
+observations. Peer pass-rates do not scale payment.
 """
 
 from __future__ import annotations
@@ -52,16 +51,7 @@ def test_peer_pass_rate_does_not_change_a_correct_miners_payment():
     )
 
 
-def test_a_universally_solved_problem_pays_in_the_latency_band():
-    """Equal-latency passes receive the same full payment."""
-    payments = compute_payments(
-        [outcome(1, passed=True), outcome(2, passed=True), outcome(3, passed=True)]
-    )
-
-    assert payments[1] == payments[2] == payments[3] == 1.0
-
-
-def test_every_correct_payment_lies_in_the_configured_latency_band():
+def test_every_correct_response_pays_one_whatever_its_latency():
     payments = compute_payments(
         [
             outcome(1, passed=True, latency_ms=1_000.0),
@@ -71,38 +61,7 @@ def test_every_correct_payment_lies_in_the_configured_latency_band():
         ]
     )
 
-    for uid in (1, 2, 3):
-        assert 0.95 <= payments[uid] <= 1.0, f"uid {uid}: {payments[uid]}"
-    assert payments[4] == 0.0
-
-
-# --------------------------------------------------------------------------- #
-# Latency adjustment
-# --------------------------------------------------------------------------- #
-def test_the_fastest_correct_response_pays_exactly_one():
-    payments = compute_payments(
-        [
-            outcome(1, passed=True, latency_ms=10_000.0),
-            outcome(2, passed=True, latency_ms=90_000.0),
-        ]
-    )
-
-    assert payments[1] == 1.0
-
-
-def test_one_half_life_of_delay_halves_the_share_above_the_floor():
-    """180s behind the fastest: 0.95 + 0.5 * 0.05 = 0.975 exactly.
-
-    This verifies the configured latency adjustment directly.
-    """
-    payments = compute_payments(
-        [
-            outcome(1, passed=True, latency_ms=20_000.0),
-            outcome(2, passed=True, latency_ms=200_000.0),
-        ]
-    )
-
-    assert payments[2] == 0.95 + 0.5 * (1.0 - 0.95)
+    assert payments == {1: 1.0, 2: 1.0, 3: 1.0, 4: 0.0}
 
 
 # --------------------------------------------------------------------------- #
