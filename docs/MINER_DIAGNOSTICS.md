@@ -288,7 +288,8 @@ task, miner and trajectory role, and match the size and hash of what it fetched.
 An eligible passing miner contributes 1. Response latency is measured and
 reported in diagnostics but does not change the contribution: the release
 speed floor is 1, which switches the speed factor off. Failed or rejected
-evaluations contribute zero. Abandoned rounds add no observations.
+evaluations contribute zero. Abandoned rounds add no observations, and neither
+does a completed round that no miner passed.
 
 Weights follow rank, not the size of the score gap. Miners with a score above
 zero are ranked best first, ties going to the lower UID. The best gets weight

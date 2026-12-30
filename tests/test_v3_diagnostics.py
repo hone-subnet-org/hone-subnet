@@ -658,3 +658,15 @@ def test_cleanup_stage_fault_maps_to_cleanup_failed_and_leaks_no_message(tmp_pat
     miner = by_uid(items)[7]
     assert (miner["status"], miner["reason_code"], miner["stage"], miner["checks_total"],
             miner["checks_skipped"]) == ("not_evaluated", None, None, None, None)
+
+
+def test_a_completed_round_nobody_passed_reports_scores_unchanged():
+    def evaluation(uid, status):
+        return MinerEvaluation(uid, f"hk-{uid}", 10, EvaluationResult(status, "" if status == "passed" else "x", (), None))
+
+    common = {"challenge_id": "c" * 32, "task_id": "t" * 64, "assigned_miners": ((1, "hk-1"), (2, "hk-2"))}
+    nobody = RoundResult("completed", "", (evaluation(1, "failed"), evaluation(2, "failed")), **common)
+    someone = RoundResult("completed", "", (evaluation(1, "failed"), evaluation(2, "passed")), **common)
+
+    assert {item["score_effect"] for item in records(nobody)} == {"unchanged"}
+    assert {item["score_effect"] for item in records(someone)} == {"not_reported"}

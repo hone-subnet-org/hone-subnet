@@ -175,6 +175,14 @@ class RoundResult:
     dispatch_failures: tuple[tuple[int, str, MinerReason], ...] = ()
     checks_total: int | None = None
 
+    @property
+    def scored(self) -> bool:
+        """A completed round counts toward scores only if some miner passed:
+        a round nobody passed says nothing about any of them."""
+        return self.status == "completed" and any(
+            item.result.status == "passed" for item in self.evaluations
+        )
+
 
 def _failed_submission(challenge_id: str, uid: int, hotkey: str, error: str) -> MinerSubmission:
     return MinerSubmission(
@@ -312,7 +320,7 @@ def apply_round_scores(
     speed_half_life_ms: float,
     speed_floor: float,
 ) -> bool:
-    if result.status != "completed":
+    if not result.scored:
         return False
     eligible = tuple(
         item

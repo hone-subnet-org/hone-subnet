@@ -656,6 +656,26 @@ def test_scoring_ignores_stale_or_unknown_registrations():
     assert not engine.histories
 
 
+def test_a_round_nobody_passed_changes_no_score():
+    def evaluation(uid, status):
+        return MinerEvaluation(uid, f"hk-{uid}", 10, EvaluationResult(status, "" if status == "passed" else "x", (), None))
+
+    engine = EvalEngine(6, 1, 200, 4)
+    engine.update({uid: 1.0 for uid in (1, 2, 5)}, hotkeys={uid: f"hk-{uid}" for uid in (1, 2, 5)}, dispatched={1, 2, 5})
+    before = repr(engine.histories)
+    active = {uid: f"hk-{uid}" for uid in (1, 2, 3)}  # uid 5 is no longer serving
+    nobody = RoundResult("completed", "", (evaluation(1, "failed"), evaluation(2, "rejected"), evaluation(3, "failed")))
+
+    assert not nobody.scored
+    assert not apply_round_scores(nobody, engine, active_hotkeys=active, speed_half_life_ms=180_000, speed_floor=0.95)
+    assert repr(engine.histories) == before  # no zeros, not even for the miner that stopped serving
+
+    someone = RoundResult("completed", "", (evaluation(1, "failed"), evaluation(2, "passed"), evaluation(3, "failed")))
+    assert someone.scored
+    assert apply_round_scores(someone, engine, active_hotkeys=active, speed_half_life_ms=180_000, speed_floor=0.95)
+    assert [engine.histories[uid][-1][1] for uid in (1, 2, 3, 5)] == [0.0, 1.0, 0.0, 0.0]
+
+
 def test_feedback_verdicts_carry_latency_and_reason_from_the_evaluation():
     class Client:
         request = None
